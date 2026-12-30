@@ -11,7 +11,7 @@ Bibliothèque virtuelle de bandes dessinées.
 ## Infrastructure
 
 - Hébergement : Vercel (projet `bdtheque`)
-- Base de données : dédiée à cette app, à relier au projet Vercel
+- Base de données : Neon Postgres `bdtheque` (plan gratuit, Francfort), via la variable `DATABASE_URL`
 
 ## État
 
