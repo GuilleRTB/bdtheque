@@ -1,0 +1,25 @@
+# Dépendances
+node_modules/
+
+# Build
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# Secrets et environnement
+.env
+.env.*
+!.env.example
+
+# Vercel
+.vercel/
+
+# Exports personnels de la collection
+*.csv
+
+# Divers
+.DS_Store
+*.log
+coverage/
