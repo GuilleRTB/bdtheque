@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ma bédéthèque</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8eef3;--card:#fff;--ink:#15212f;--mute:#566575;--shelf:#2b4a6f;--hi:#f2bd00;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101822;--card:#1b2633;--ink:#eef3f8;--mute:#9fb0c0;--shelf:#6c8fb8;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101822;--card:#1b2633;--ink:#eef3f8;--mute:#9fb0c0;--shelf:#6c8fb8;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:20px 16px 40px}
+h1{font-weight:800;font-size:2rem;margin:0}
+h2{font-size:1.05rem;margin:26px 0 6px}
+p{color:var(--mute);margin:4px 0 14px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:2px solid transparent;border-radius:6px;padding:9px 11px;min-width:0}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--hi);outline-offset:1px}
+button{cursor:pointer;font-weight:600}
+.main{background:var(--hi);color:#15212f}
+.bar{display:flex;gap:8px;flex-wrap:wrap}.bar input{flex:1 1 180px}
+.shelf{display:flex;gap:3px;align-items:flex-end;overflow-x:auto;padding:4px 4px 0;border-bottom:8px solid var(--shelf)}
+.spine{flex:0 0 46px;height:150px;border:0;border-radius:3px 3px 0 0;padding:6px 2px;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:4px}
+.spine span{writing-mode:vertical-rl;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-height:100px;font-size:.8rem}
+.spine b{font-size:1.05rem}
+.spine.want{background:none!important;color:var(--mute);border:2px dashed var(--mute)}
+dialog{border:0;border-radius:10px;background:var(--bg);color:var(--ink);width:min(420px,92vw);padding:18px}
+dialog::backdrop{background:#0008}
+label{display:block;margin:8px 0;font-weight:600}label input,label select{width:100%;font-weight:400}
+.row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>Ma bédéthèque</h1>
+<p id="stats">Chargement…</p>
+<div class="bar">
+<input id="q" type="search" placeholder="Série, titre ou auteur" aria-label="Rechercher">
+<select id="f" aria-label="Filtrer"><option value="">Tout</option><option value="owned">Possédés</option><option value="unread">À lire</option><option value="want">Recherchés</option><option value="eo">Éditions originales</option><option value="pret">Prêtés</option></select>
+<button class="main" id="add" disabled>Ajouter un album</button>
+</div>
+<p><label>Importer un CSV de BDGest ou une sauvegarde<input id="csv" type="file" accept=".csv,.json" disabled></label><span id="msg" role="status"></span></p>
+<details><summary>Mes statistiques</summary><p id="more"></p></details>
+<div id="list"></div>
+</main>
+<dialog id="login">
+<label>Mot de passe<input id="pw" type="password" autocomplete="current-password"></label>
+<p id="pwerr" role="alert"></p>
+<div class="row"><button class="main" id="enter">Entrer</button></div>
+</dialog>
+<dialog id="dlg">
+<label>Série<input id="serie" list="series"></label><datalist id="series"></datalist>
+<label>Tome (vide si album seul)<input id="tome" type="number" min="0" inputmode="numeric"></label>
+<label>Titre<input id="titre"></label>
+<label>Auteur(s)<input id="auteur"></label>
+<label>Éditeur<input id="editeur"></label>
+<label>Année de parution<input id="annee" type="number" inputmode="numeric"></label>
+<label>Édition originale<select id="eo"><option value="">Non ou inconnu</option><option value="oui">Oui</option></select></label>
+<label>État<select id="etat"><option value="">Non précisé</option><option>Neuf</option><option>Très bon</option><option>Bon</option><option>Moyen</option><option>Abîmé</option></select></label>
+<label>Prix payé (€)<input id="prix" type="number" min="0" step="0.01" inputmode="decimal"></label>
+<label>Prêté à<input id="pret"></label>
+<label>Mes commentaires<input id="note"></label>
+<label>Statut<select id="statut"><option value="unread">Possédé, à lire</option><option value="read">Possédé, lu</option><option value="want">Recherché</option></select></label>
+<p id="err" role="alert"></p>
+<div class="row"><button id="del">Supprimer</button><button id="cancel">Annuler</button><button class="main" id="save">Enregistrer</button></div>
+</dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),F=['serie','tome','titre','auteur','editeur','annee','eo','etat','prix','pret','note','statut'];
+let items=[],albums={},current=null,shown=60,busy=false,ready=false;
+const el=(t,text,cls)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const hue=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7);
+function render(){
+  const q=norm($('q').value),f=$('f').value,groups={};
+  items.filter(a=>norm([a.serie,a.titre,a.auteur,a.editeur,a.isbn].join(' ')).includes(q)&&(!f||(f==='owned'?a.statut!=='want':f==='eo'?a.eo==='oui':f==='pret'?!!a.pret:a.statut===f)))
+    .forEach(a=>(groups[a.serie||'Albums seuls']??=[]).push(a));
+  const owned=items.filter(a=>a.statut!=='want').length;
+  $('stats').textContent=`Albums possédés : ${owned}. À lire : ${items.filter(a=>a.statut==='unread').length}. Recherchés : ${items.length-owned}.`;
+  const mine=items.filter(a=>a.statut!=='want'),count={};
+  mine.forEach(a=>{if(a.editeur)count[a.editeur]=(count[a.editeur]||0)+1});
+  const top=Object.entries(count).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n,c])=>`${n} (${c})`).join(', ');
+  const spent=mine.reduce((t,a)=>t+(+a.prix||0),0).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
+  const cote=mine.reduce((t,a)=>t+(+a.cote||0),0).toLocaleString('fr-FR');
+  $('more').textContent=`Somme des cotes renseignées : ${cote} €. Total payé (prix renseignés) : ${spent}. Éditions originales : ${mine.filter(a=>a.eo==='oui').length}. Prêtés : ${mine.filter(a=>a.pret).length}. Principaux éditeurs : ${top||'aucun renseigné'}.`;
+  $('list').replaceChildren();
+  const names=Object.keys(groups).sort((a,b)=>a.localeCompare(b,'fr'));
+  names.slice(0,shown).forEach(name=>{
+    const shelf=el('div',null,'shelf');
+    groups[name].sort((a,b)=>(+a.tome||0)-(+b.tome||0)).forEach(a=>{
+      const b=el('button',null,'spine'+(a.statut==='want'?' want':''));
+      b.style.background=`hsl(${hue(name)} 55% 34%)`;
+      b.title=[a.titre||name,a.auteur].filter(Boolean).join(', ');
+      b.append(el('b',a.tome||a.numa),el('span',a.titre||name),el('small',a.statut==='read'?'✓':a.statut==='want'?'?':''));
+      b.onclick=()=>edit(a);shelf.append(b);
+    });
+    const tomes=new Set(items.filter(a=>(a.serie||'Albums seuls')===name&&a.statut!=='want'&&+a.tome>0&&+a.tome<=300).map(a=>+a.tome));
+    const max=Math.max(0,...tomes),miss=[];
+    for(let i=1;i<max;i++)if(!tomes.has(i))miss.push(i);
+    $('list').append(el('h2',name),shelf);
+    if(miss.length&&name!=='Albums seuls')$('list').append(el('p','Tomes manquants : '+miss.join(', ')));
+  });
+  if(names.length>shown){const m=el('button',`Afficher plus de séries (${names.length-shown} restantes)`);m.onclick=()=>{shown+=60;render()};$('list').append(el('p'),m)}
+  if(!Object.keys(groups).length)$('list').append(el('p',items.length?'Aucun album ne correspond.':'Tes étagères sont vides. Ajoute ton premier album.'));
+}
+function edit(a){
+  current=a;F.forEach(k=>$(k).value=a?.[k]??(k==='statut'?'unread':''));
+  $('del').hidden=!a;$('del').textContent='Supprimer';$('err').textContent='';
+  $('series').replaceChildren(...[...new Set(items.map(x=>x.serie).filter(Boolean))].map(s=>new Option(s)));
+  $('dlg').showModal();
+}
+async function write(job){
+  $('save').disabled=$('del').disabled=true;
+  try{await job();$('dlg').close()}catch(e){$('err').textContent='L’enregistrement a échoué. Réessaie.'}
+  $('save').disabled=$('del').disabled=false;
+}
+$('add').onclick=()=>edit(null);
+$('cancel').onclick=()=>$('dlg').close();
+$('q').oninput=$('f').onchange=()=>{shown=60;ready&&render()};
+const clean=a=>{const {id,...r}=a;return Object.fromEntries(Object.entries(r).filter(([,v])=>v!==''&&v!=null))};
+// Accès à la base : uniquement via notre serveur (/api/albums).
+const stored=()=>{try{return localStorage.getItem('bdtheque-pw')||''}catch{return ''}};
+let password=stored();
+async function api(body){
+  const r=await fetch('/api/albums',{method:body?'POST':'GET',headers:{'x-password':encodeURIComponent(password),'content-type':'application/json'},body:body&&JSON.stringify(body)});
+  if(r.status===401){askPassword();throw new Error('mot de passe')}
+  if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Erreur du serveur.');
+  return r.json();
+}
+function apply(changes){
+  for(const [id,rec] of Object.entries(changes))rec?albums[id]=rec:delete albums[id];
+  items=Object.entries(albums).map(([id,a])=>({...a,id}));render();
+}
+async function put(id,rec){await api({albums:{[id]:rec}});apply({[id]:rec})}
+async function saveMany(all,say){
+  const e=Object.entries(all);
+  for(let i=0;i<e.length;i+=500){
+    say(`Import en cours : ${Math.min(i+500,e.length)}/${e.length}. Garde la page ouverte.`);
+    const part=Object.fromEntries(e.slice(i,i+500));
+    await api({albums:part});apply(part);
+  }
+}
+$('csv').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  const say=t=>$('msg').textContent=t;
+  busy=true;$('csv').disabled=$('add').disabled=true;say('Lecture du fichier…');
+  try{
+    const text=(await file.text()).replace(/^\uFEFF/,'');
+    if(file.name.toLowerCase().endsWith('.json')){
+      const backup=JSON.parse(text);
+      await saveMany(backup,say);say(`Sauvegarde restaurée : ${Object.keys(backup).length} albums.`);return;
+    }
+    const rows=Papa.parse(text,{header:true,delimiter:';',skipEmptyLines:true}).data.filter(r=>r.Table==='ALBUM');
+    if(!rows.length){say('Aucun album trouvé : vérifie qu’il s’agit bien de l’export CSV de BDGest.');return}
+    const next={},seen={};
+    rows.forEach(r=>{
+      seen[r.IdAlbum]=(seen[r.IdAlbum]||0)+1;
+      const id='b'+r.IdAlbum+(seen[r.IdAlbum]>1?'-'+seen[r.IdAlbum]:'');
+      const year=(r.DL||'').slice(-4);
+      next[id]=clean({...albums[id],serie:r.Serie,tome:r.Num,numa:r.NumA,titre:r.Titre,editeur:r.Editeur,isbn:r.ISBN,
+        auteur:[...new Set([r.Scenariste,r.Dessinateur].filter(Boolean))].join(' / '),
+        annee:year==='0000'?'':year,eo:r.EO==='1'?'oui':'',prix:r.PrixAchat,cote:+r.Cote?r.Cote:'',
+        note:r.Commentaire||(r.Dedicace==='1'?'Dédicacé':''),
+        statut:r.Wishlist==='1'?'want':r.Lu==='1'?'read':'unread'});
+    });
+    await saveMany(next,say);
+    say(`Import terminé : ${rows.length} albums.`);
+  }catch(err){say('L’import s’est interrompu. Relance-le avec le même fichier, sans risque de doublons.')}
+  finally{busy=false;e.target.value='';$('csv').disabled=$('add').disabled=false}
+};
+$('save').onclick=()=>{
+  const d={};F.forEach(k=>d[k]=$(k).value.trim());
+  if(!d.serie&&!d.titre){$('err').textContent='Indique au moins une série ou un titre.';return}
+  const old=current,id=old?old.id:crypto.randomUUID();
+  write(()=>put(id,clean({...old,...d})));
+};
+$('del').onclick=()=>{
+  if($('del').textContent==='Supprimer'){$('del').textContent='Confirmer la suppression';return}
+  write(()=>put(current.id,null));
+};
+function askPassword(){
+  ready=false;$('add').disabled=$('csv').disabled=true;items=[];albums={};$('list').replaceChildren();
+  $('stats').textContent='Collection protégée.';$('dlg').close();
+  if(!$('login').open)$('login').showModal();
+}
+async function load(){
+  if(busy)return;
+  try{
+    const data=await api();
+    albums=data.albums;ready=true;$('login').close();$('pwerr').textContent='';
+    if(!busy)$('add').disabled=$('csv').disabled=false;
+    apply({});
+  }catch(e){
+    if(e.message==='mot de passe')$('pwerr').textContent=password?'Mot de passe incorrect.':'';
+    else $('stats').textContent='Impossible de lire ta collection. '+e.message;
+  }
+}
+$('enter').onclick=()=>{password=$('pw').value;try{localStorage.setItem('bdtheque-pw',password)}catch{}load()};
+$('pw').onkeydown=e=>{if(e.key==='Enter')$('enter').click()};
+$('login').oncancel=e=>e.preventDefault();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready&&!$('dlg').open)load()});
+load();
+</script>
+</body>
+</html>
