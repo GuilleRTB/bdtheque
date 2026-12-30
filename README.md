@@ -44,4 +44,4 @@ les préversions utiliseraient la base de production.
 ## État
 
 Première version : `public/index.html` (interface) et `api/albums.js` (serveur).
-Variables à définir dans Vercel : `DATABASE_URL` et `APP_PASSWORD`.
+Variables à définir dans Vercel : `DATABASE_URL` ; `APP_PASSWORD` est facultatif (sans lui, le site est ouvert).

@@ -15,5 +15,5 @@ Projet à deux (GuilleRTB et ratacasablanca21), chacun avec son Claude. Lire le 
 - Ce dépôt est la seule référence (l'ancien artefact Claude n'est plus modifié).
 - Page statique `public/index.html` + fonction `api/albums.js`, sans framework ni étape de build.
 - Base Neon : table `albums (id text, data jsonb)`, créée au premier accès.
-- Accès protégé par un mot de passe unique (`APP_PASSWORD`, dans Vercel).
+- Pas de mot de passe pour l'instant (choix de ratacasablanca21). Il s'active en définissant `APP_PASSWORD` dans Vercel puis en redéployant.
 - Partie Docker du README ignorée par ratacasablanca21.

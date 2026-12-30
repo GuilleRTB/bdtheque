@@ -16,11 +16,10 @@ const hash = (s) => createHash('sha256').update(s).digest();
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const expected = process.env.APP_PASSWORD;
-  // Sans mot de passe configuré, tout reste fermé.
-  if (!expected) return res.status(503).json({ error: 'APP_PASSWORD n’est pas configuré sur le serveur.' });
+  // Mot de passe facultatif : sans APP_PASSWORD, le site est ouvert à tous.
   let given = '';
   try { given = decodeURIComponent(req.headers['x-password'] || ''); } catch {}
-  if (!timingSafeEqual(hash(given), hash(expected))) return res.status(401).json({ error: 'Mot de passe incorrect.' });
+  if (expected && !timingSafeEqual(hash(given), hash(expected))) return res.status(401).json({ error: 'Mot de passe incorrect.' });
 
   try {
     if (req.method === 'GET') {
